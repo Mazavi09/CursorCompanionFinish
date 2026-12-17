@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -7,10 +7,12 @@ namespace CursorCompanionFinish.Services
 {
     public class WallpaperService
     {
-        // Поле для хранения пути к оригинальным обоям пользователя
+        // Путь к обоям, которые были установлены до первого изменения приложением.
         private string _userWallpaperPath;
 
-        // WinAPI функции
+        // Флаг не позволяет восстанавливать фон, если приложение его не меняло.
+        private bool _wallpaperChangedByApp;
+
         private static class NativeMethods
         {
             public const uint SPI_SETDESKWALLPAPER = 0x0014;
@@ -22,43 +24,47 @@ namespace CursorCompanionFinish.Services
                 uint uiAction,
                 uint uiParam,
                 string pvParam,
-                uint fWinIni
-            );
+                uint fWinIni);
         }
 
         public WallpaperService()
         {
             Debug.WriteLine("WallpaperService инициализирован");
             _userWallpaperPath = null;
+            _wallpaperChangedByApp = false;
         }
 
         /// <summary>
-        /// Сохраняет путь к текущим обоям пользователя (вызывать перед первым изменением)
+        /// Сохраняет исходный путь к обоям только один раз — перед первым изменением.
         /// </summary>
         public void SaveCurrentUserWallpaper()
         {
+            if (!string.IsNullOrEmpty(_userWallpaperPath))
+            {
+                Debug.WriteLine("Исходный путь к обоям уже сохранён: " + _userWallpaperPath);
+                return;
+            }
+
             try
             {
                 _userWallpaperPath = GetCurrentWallpaperPathFromRegistry();
-                Debug.WriteLine($"Сохранён путь к пользовательским обоям: {_userWallpaperPath}");
+                Debug.WriteLine("Сохранён путь к пользовательским обоям: " + _userWallpaperPath);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Ошибка сохранения пути к обоям: {ex.Message}");
+                Debug.WriteLine("Ошибка сохранения пути к обоям: " + ex.Message);
             }
         }
 
         /// <summary>
-        /// Меняет обои рабочего стола на указанное изображение
+        /// Меняет обои рабочего стола на указанное изображение.
         /// </summary>
-        /// <param name="imagePath">Путь к файлу изображения</param>
-        /// <returns>True если успешно, False если ошибка</returns>
         public bool ChangeWallpaper(string imagePath)
         {
             try
             {
-                Debug.WriteLine($"=== СМЕНА ОБОЕВ ===");
-                Debug.WriteLine($"Путь к изображению: {imagePath}");
+                Debug.WriteLine("=== СМЕНА ОБОЕВ ===");
+                Debug.WriteLine("Путь к изображению: " + imagePath);
 
                 if (string.IsNullOrEmpty(imagePath))
                 {
@@ -68,137 +74,112 @@ namespace CursorCompanionFinish.Services
 
                 if (!File.Exists(imagePath))
                 {
-                    Debug.WriteLine($"Ошибка: файл не существует по пути {imagePath}");
+                    Debug.WriteLine("Ошибка: файл не существует по пути " + imagePath);
                     return false;
                 }
 
-                // Проверяем размер файла
                 FileInfo fileInfo = new FileInfo(imagePath);
-                Debug.WriteLine($"Размер файла: {fileInfo.Length} байт");
+                Debug.WriteLine("Размер файла: " + fileInfo.Length + " байт");
 
-                // Устанавливаем обои через WinAPI
                 bool result = NativeMethods.SystemParametersInfo(
                     NativeMethods.SPI_SETDESKWALLPAPER,
                     0,
                     imagePath,
-                    NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDCHANGE
-                );
+                    NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDCHANGE);
 
-                Debug.WriteLine($"Результат смены обоев: {result}");
+                Debug.WriteLine("Результат смены обоев: " + result);
 
                 if (result)
                 {
-                    Debug.WriteLine($"✓ Обои успешно изменены на: {Path.GetFileName(imagePath)}");
+                    _wallpaperChangedByApp = true;
+                    Debug.WriteLine("Обои успешно изменены на: " + Path.GetFileName(imagePath));
                 }
                 else
                 {
-                    Debug.WriteLine("✗ Не удалось изменить обои через WinAPI");
+                    Debug.WriteLine("Не удалось изменить обои через WinAPI");
                 }
 
                 return result;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"✗ Ошибка при смене обоев: {ex.Message}");
+                Debug.WriteLine("Ошибка при смене обоев: " + ex.Message);
                 return false;
             }
         }
 
         /// <summary>
-        /// Восстанавливает оригинальные обои пользователя
+        /// Восстанавливает исходные обои, только если приложение ранее меняло фон.
         /// </summary>
         public void RestoreOriginalWallpaper()
         {
+            if (!_wallpaperChangedByApp)
+            {
+                Debug.WriteLine("Восстановление пропущено: приложение не меняло обои");
+                return;
+            }
+
             try
             {
                 Debug.WriteLine("=== ВОССТАНОВЛЕНИЕ ОБОЕВ ПОЛЬЗОВАТЕЛЯ ===");
 
-                string wallpaperToRestore = null;
-
-                // Сначала пробуем сохранённый путь (если есть)
-                if (!string.IsNullOrEmpty(_userWallpaperPath))
+                if (string.IsNullOrEmpty(_userWallpaperPath))
                 {
-                    Debug.WriteLine($"Проверяем сохранённый путь: {_userWallpaperPath}");
-
-                    if (File.Exists(_userWallpaperPath))
-                    {
-                        wallpaperToRestore = _userWallpaperPath;
-                        Debug.WriteLine("Используем сохранённый путь к обоям");
-                    }
-                    else
-                    {
-                        Debug.WriteLine("Сохранённый файл не существует");
-                    }
+                    Debug.WriteLine("Исходный путь к обоям не был сохранён; восстановление отменено");
+                    return;
                 }
 
-                // Если нет сохранённого пути или файл не существует - читаем из реестра
-                if (string.IsNullOrEmpty(wallpaperToRestore))
+                if (!File.Exists(_userWallpaperPath))
                 {
-                    string registryPath = GetCurrentWallpaperPathFromRegistry();
-                    Debug.WriteLine($"Проверяем путь из реестра: {registryPath}");
-
-                    if (!string.IsNullOrEmpty(registryPath) && File.Exists(registryPath))
-                    {
-                        wallpaperToRestore = registryPath;
-                        Debug.WriteLine("Используем путь из реестра");
-                    }
+                    Debug.WriteLine("Исходный файл обоев не существует: " + _userWallpaperPath);
+                    return;
                 }
 
-                // Восстанавливаем обои
-                if (!string.IsNullOrEmpty(wallpaperToRestore))
+                bool result = NativeMethods.SystemParametersInfo(
+                    NativeMethods.SPI_SETDESKWALLPAPER,
+                    0,
+                    _userWallpaperPath,
+                    NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDCHANGE);
+
+                Debug.WriteLine("Результат восстановления обоев: " + result);
+
+                if (result)
                 {
-                    bool result = NativeMethods.SystemParametersInfo(
-                        NativeMethods.SPI_SETDESKWALLPAPER,
-                        0,
-                        wallpaperToRestore,
-                        NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDCHANGE
-                    );
-
-                    Debug.WriteLine($"Восстанавливаем обои: {wallpaperToRestore}. Результат: {result}");
-
-                    if (result)
-                    {
-                        Debug.WriteLine("✓ Обои пользователя успешно восстановлены");
-                    }
-                    else
-                    {
-                        Debug.WriteLine("✗ Не удалось восстановить обои пользователя");
-                    }
+                    _wallpaperChangedByApp = false;
+                    Debug.WriteLine("Обои пользователя успешно восстановлены");
                 }
                 else
                 {
-                    Debug.WriteLine("Не удалось найти обои для восстановления");
+                    Debug.WriteLine("Не удалось восстановить обои пользователя");
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"✗ Ошибка при восстановлении обоев: {ex.Message}");
+                Debug.WriteLine("Ошибка при восстановлении обоев: " + ex.Message);
             }
         }
 
         /// <summary>
-        /// Читает путь к текущим обоям из реестра Windows
+        /// Читает путь к текущим обоям из реестра Windows.
         /// </summary>
         private string GetCurrentWallpaperPathFromRegistry()
         {
             try
             {
-                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"))
+                using (Microsoft.Win32.RegistryKey key =
+                    Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"))
                 {
                     if (key != null)
                     {
-                        // В реестре путь хранится в значении "Wallpaper"
                         string wallpaperPath = key.GetValue("Wallpaper") as string;
 
                         if (!string.IsNullOrEmpty(wallpaperPath))
                         {
-                            Debug.WriteLine($"Прочитан путь из реестра: {wallpaperPath}");
+                            Debug.WriteLine("Прочитан путь из реестра: " + wallpaperPath);
                             return wallpaperPath;
                         }
-                        else
-                        {
-                            Debug.WriteLine("Значение Wallpaper в реестре пустое");
-                        }
+
+                        Debug.WriteLine("Значение Wallpaper в реестре пустое");
                     }
                     else
                     {
@@ -208,21 +189,23 @@ namespace CursorCompanionFinish.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Ошибка чтения реестра: {ex.Message}");
+                Debug.WriteLine("Ошибка чтения реестра: " + ex.Message);
             }
 
-            // Если не удалось прочитать из реестра, пробуем альтернативный метод
             return GetWallpaperFromIniFile();
         }
 
         /// <summary>
-        /// Альтернативный метод получения обоев из system.ini (на всякий случай)
+        /// Альтернативный метод получения пути к обоям из system.ini.
         /// </summary>
         private string GetWallpaperFromIniFile()
         {
             try
             {
-                string systemIniPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "system.ini");
+                string systemIniPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    "system.ini");
+
                 if (File.Exists(systemIniPath))
                 {
                     string[] lines = File.ReadAllLines(systemIniPath);
@@ -231,7 +214,7 @@ namespace CursorCompanionFinish.Services
                         if (line.StartsWith("Wallpaper=", StringComparison.OrdinalIgnoreCase))
                         {
                             string wallpaperPath = line.Substring("Wallpaper=".Length).Trim();
-                            Debug.WriteLine($"Прочитан путь из system.ini: {wallpaperPath}");
+                            Debug.WriteLine("Прочитан путь из system.ini: " + wallpaperPath);
                             return wallpaperPath;
                         }
                     }
@@ -239,14 +222,14 @@ namespace CursorCompanionFinish.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Ошибка чтения system.ini: {ex.Message}");
+                Debug.WriteLine("Ошибка чтения system.ini: " + ex.Message);
             }
 
             return null;
         }
 
         /// <summary>
-        /// Проверяет, существуют ли обои по указанному пути
+        /// Проверяет, существует ли изображение по указанному пути.
         /// </summary>
         public bool IsWallpaperExists(string imagePath)
         {
@@ -254,7 +237,7 @@ namespace CursorCompanionFinish.Services
         }
 
         /// <summary>
-        /// Возвращает сохранённый путь к пользовательским обоям
+        /// Возвращает сохранённый путь к исходным пользовательским обоям.
         /// </summary>
         public string GetSavedUserWallpaperPath()
         {

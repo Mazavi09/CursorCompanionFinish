@@ -203,7 +203,7 @@ namespace CursorCompanionFinish
         {
             try
             {
-                string[] folders = { "Data", "Backgrounds", "Skins", "Logs" };
+                string[] folders = { "Data", "Backgrounds", "Skins", "Logs" }; //создание файловых директорий
                 foreach (string folder in folders)
                 {
                     string fullPath = Path.Combine(Directory.GetCurrentDirectory(), folder);
@@ -390,13 +390,6 @@ namespace CursorCompanionFinish
             flowPanel.AutoScroll = true;
             flowPanel.BackColor = Color.Transparent;
 
-            // 1. Кнопка "Проверить фоны" - УВЕЛИЧИЛИ ШИРИНУ
-            Button btnCheckBackgrounds = CreateNavButton("🎨 Проверить\nфоны"); // перенос строки
-            btnCheckBackgrounds.Size = new Size(150, 50); // шире и выше
-            btnCheckBackgrounds.BackColor = Color.FromArgb(100, 100, 200);
-            btnCheckBackgrounds.Click += (s, e) => CheckAllBackgrounds();
-            flowPanel.Controls.Add(btnCheckBackgrounds);
-
             // 2. Кнопка "Галерея"
             Button btnGallery = CreateNavButton("🐉 Галерея");
             btnGallery.Tag = "gallery";
@@ -408,12 +401,6 @@ namespace CursorCompanionFinish
             btnSettings.Tag = "settings";
             btnSettings.Click += NavigationButton_Click;
             flowPanel.Controls.Add(btnSettings);
-
-            // 4. Кнопка "Статистика"
-            Button btnStats = CreateNavButton("📊 Статистика");
-            btnStats.Tag = "stats";
-            btnStats.Click += NavigationButton_Click;
-            flowPanel.Controls.Add(btnStats);
 
             // 5. Кнопка "Справка"
             Button btnHelp = CreateNavButton("❓ Справка");
@@ -427,46 +414,49 @@ namespace CursorCompanionFinish
             btnAbout.Click += NavigationButton_Click;
             flowPanel.Controls.Add(btnAbout);
 
-            // 7. Кнопка "Отладка"
-            Button btnDebug = CreateNavButton("🐛 Отладка");
-            btnDebug.BackColor = Color.FromArgb(100, 100, 100);
-            btnDebug.Click += (s, e) => ShowDebugInfo();
-            flowPanel.Controls.Add(btnDebug);
-
-            // ========== ВОТ СЮДА ДОБАВЬТЕ НОВУЮ КНОПКУ ==========
-            Button btnFindSkins = CreateNavButton("🔍 Найти скины");
-            btnFindSkins.BackColor = Color.FromArgb(200, 100, 100); // красноватый цвет
-            btnFindSkins.Click += FindSkinsSource_Click;
-            flowPanel.Controls.Add(btnFindSkins);
-
-
+            
 
             // Панель для нижних кнопок
             Panel bottomPanel = new Panel();
             bottomPanel.Dock = DockStyle.Bottom;
-            bottomPanel.Height = 160;
+            bottomPanel.Height = 220;
             bottomPanel.BackColor = Color.Transparent;
 
-            // Кнопка "Применить" - ФИОЛЕТОВАЯ
+            // Активация выбранного питомца с установкой соответствующего фона.
             Button btnApply = new Button();
-            btnApply.Text = "✓ Применить";
+            btnApply.Text = "✓ Применить с фоном";
             btnApply.Size = new Size(150, 45);
             btnApply.Location = new Point(0, 5);
-            btnApply.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            btnApply.Font = new Font("Segoe UI", 9, FontStyle.Bold);
             btnApply.FlatStyle = FlatStyle.Flat;
             btnApply.FlatAppearance.BorderSize = 0;
-            btnApply.BackColor = Color.FromArgb(154, 75, 255); // ФИОЛЕТОВЫЙ
+            btnApply.BackColor = Color.FromArgb(154, 75, 255);
             btnApply.ForeColor = Color.White;
             btnApply.Cursor = Cursors.Hand;
             MakeButtonRounded(btnApply, 15);
-            btnApply.Click += (s, e) => ApplySettings();
+            btnApply.Click += (s, e) => ActivateSelectedSkin(true);
             bottomPanel.Controls.Add(btnApply);
+
+            // Активация питомца без изменения обоев Windows.
+            Button btnApplyWithoutBackground = new Button();
+            btnApplyWithoutBackground.Text = "✓ Применить без фона";
+            btnApplyWithoutBackground.Size = new Size(150, 45);
+            btnApplyWithoutBackground.Location = new Point(0, 60);
+            btnApplyWithoutBackground.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+            btnApplyWithoutBackground.FlatStyle = FlatStyle.Flat;
+            btnApplyWithoutBackground.FlatAppearance.BorderSize = 0;
+            btnApplyWithoutBackground.BackColor = Color.FromArgb(255, 198, 24);
+            btnApplyWithoutBackground.ForeColor = Color.White;
+            btnApplyWithoutBackground.Cursor = Cursors.Hand;
+            MakeButtonRounded(btnApplyWithoutBackground, 15);
+            btnApplyWithoutBackground.Click += (s, e) => ActivateSelectedSkin(false);
+            bottomPanel.Controls.Add(btnApplyWithoutBackground);
 
             // Кнопка "Свернуть" - БИРЮЗОВАЯ
             Button btnMinimize = new Button();
             btnMinimize.Text = "▼ Свернуть";
             btnMinimize.Size = new Size(150, 45);
-            btnMinimize.Location = new Point(0, 60);
+            btnMinimize.Location = new Point(0, 115);
             btnMinimize.Font = new Font("Segoe UI", 10, FontStyle.Bold);
             btnMinimize.FlatStyle = FlatStyle.Flat;
             btnMinimize.FlatAppearance.BorderSize = 0;
@@ -481,7 +471,7 @@ namespace CursorCompanionFinish
             Button btnHome = new Button();
             btnHome.Text = "🏠 На главную";
             btnHome.Size = new Size(150, 45);
-            btnHome.Location = new Point(0, 115);
+            btnHome.Location = new Point(0, 170);
             btnHome.Font = new Font("Segoe UI", 10, FontStyle.Bold);
             btnHome.FlatStyle = FlatStyle.Flat;
             btnHome.FlatAppearance.BorderSize = 0;
@@ -682,12 +672,18 @@ namespace CursorCompanionFinish
             viewMenu.DropDownItems.Add("Галерея", null, (s, e) => ShowGallery());
             viewMenu.DropDownItems.Add("Настройки", null, (s, e) => ShowSettings());
 
+            ToolStripMenuItem debugMenu = new ToolStripMenuItem("Отладка");
+            debugMenu.DropDownItems.Add("Проверить фоны", null, (s, e) => CheckAllBackgrounds());
+            debugMenu.DropDownItems.Add("Статистика", null, (s, e) => ShowStatistics());
+            debugMenu.DropDownItems.Add("Отладочная информация", null, (s, e) => ShowDebugInfo());
+
             ToolStripMenuItem helpMenu = new ToolStripMenuItem("Помощь");
             helpMenu.DropDownItems.Add("Справка", null, (s, e) => ShowHelp());
             helpMenu.DropDownItems.Add("О программе", null, (s, e) => ShowAbout());
 
             menuStrip.Items.Add(fileMenu);
             menuStrip.Items.Add(viewMenu);
+            menuStrip.Items.Add(debugMenu);
             menuStrip.Items.Add(helpMenu);
 
             this.MainMenuStrip = menuStrip;
@@ -1002,7 +998,7 @@ namespace CursorCompanionFinish
                 if (File.Exists(settingsFile))
                 {
                     Debug.WriteLine("Загружаем настройки из: " + settingsFile);
-                    string[] lines = File.ReadAllLines(settingsFile);
+                    string[] lines = File.ReadAllLines(settingsFile);//загрузка настроек
                     foreach (string line in lines)
                     {
                         if (line.StartsWith("IdleTimeout="))
@@ -1096,7 +1092,7 @@ namespace CursorCompanionFinish
                     "RestZoneWidth=" + _settings.RestZoneWidth.ToString() + "\r\n" +
                     "RestZoneHeight=" + _settings.RestZoneHeight.ToString();
 
-                File.WriteAllText(settingsFile, settings);
+                File.WriteAllText(settingsFile, settings);//сохранение настроек
                 Debug.WriteLine("Настройки сохранены успешно");
             }
             catch (Exception ex)
@@ -1138,105 +1134,103 @@ namespace CursorCompanionFinish
 
         private void BtnActivate_Click(object sender, EventArgs e)
         {
+            ActivateSelectedSkin(true);
+        }
+
+        private void ActivateSelectedSkin(bool changeWallpaper)
+        {
             if (_skins == null || skinListBox == null || skinListBox.SelectedIndex < 0 || skinListBox.SelectedIndex >= _skins.Count)
             {
                 MessageBox.Show("Пожалуйста, выберите скин!", "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            var skin = _skins[skinListBox.SelectedIndex];
-            ActivateSkin(skin);
+            ActivateSkin(_skins[skinListBox.SelectedIndex], changeWallpaper);
         }
 
-        private void ActivateSkin(Models.PetSkin skin)
+        private void ActivateSkin(Models.PetSkin skin, bool changeWallpaper)
         {
+            Debug.WriteLine($"=== АКТИВАЦИЯ СКИНА {skin.Id} ({skin.Name}) ===");
+            UpdateStatus($"Активация скина: {skin.Name}");
+
+            if (_currentPet != null)
             {
-                Debug.WriteLine($"=== АКТИВАЦИЯ СКИНА {skin.Id} ({skin.Name}) ===");
-                UpdateStatus($"Активация скина: {skin.Name}");
+                _currentPet.Stop();
+                _currentPet = null;
+                UpdateStatus("Текущий питомец остановлен");
+            }
 
-                if (_currentPet != null)
-                {
-                    _currentPet.Stop();
-                    _currentPet = null;
-                    UpdateStatus("Текущий питомец остановлен");
-                }
+            string bgPath = GetBackgroundPath(skin.Id);
+            bool wallpaperChanged = false;
 
-                // === ДОБАВЛЯЕМ СОХРАНЕНИЕ ПУТИ К ПОЛЬЗОВАТЕЛЬСКИМ ОБОЯМ ===
-                if (_wallpaperService != null)
-                {
-                    _wallpaperService.SaveCurrentUserWallpaper();
-                }
-
-                string bgPath = GetBackgroundPath(skin.Id);
-
+            if (changeWallpaper)
+            {
                 Debug.WriteLine($"Путь к фону: {bgPath}");
                 Debug.WriteLine($"Файл существует: {File.Exists(bgPath)}");
 
-                if (File.Exists(bgPath))
+                if (_wallpaperService != null)
                 {
-                    Debug.WriteLine($"Информация о файле:");
-                    FileInfo fi = new FileInfo(bgPath);
-                    Debug.WriteLine($"  Размер: {fi.Length} байт");
-                    Debug.WriteLine($"  Дата создания: {fi.CreationTime}");
-                    Debug.WriteLine($"  Расширение: {fi.Extension}");
+                    // Метод сохранения защищён от перезаписи исходного пути.
+                    _wallpaperService.SaveCurrentUserWallpaper();
+                    wallpaperChanged = _wallpaperService.ChangeWallpaper(bgPath);
                 }
-                else
-                {
-                    Debug.WriteLine($"Файл не найден! Будет создан тестовый.");
-                    UpdateStatus("Фон не найден, создаем тестовый");
-                }
-
-                Debug.WriteLine("Вызываем ChangeWallpaper...");
-                bool wallpaperChanged = _wallpaperService.ChangeWallpaper(bgPath);
 
                 if (wallpaperChanged)
                 {
-                    Debug.WriteLine($"✓ Обои успешно изменены на: {Path.GetFileName(bgPath)}");
+                    Debug.WriteLine($"Обои изменены на: {Path.GetFileName(bgPath)}");
                     UpdateStatus($"Обои изменены: {Path.GetFileName(bgPath)}");
                     CheckIfWallpaperChanged(bgPath);
                 }
                 else
                 {
-                    Debug.WriteLine($"✗ Не удалось изменить обои");
-                    UpdateStatus("Не удалось изменить обои");
-                    TryAlternativeWallpaperChange(bgPath);
+                    Debug.WriteLine("Не удалось изменить обои Windows");
+                    UpdateStatus("Не удалось изменить обои; питомец будет запущен без смены фона");
                 }
-
-                try
-                {
-                    Debug.WriteLine($"Создаем PetAI с настройками: ExploreWaitTime={_settings.ExploreWaitTime}, FreeRoamEnabled={_settings.FreeRoamEnabled}");
-                    _currentPet = new PetAI(skin.Id, _settings);
-                    _currentPet.Start();
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"✗ Ошибка запуска питомца: {ex.Message}");
-                    UpdateStatus($"Ошибка запуска питомца: {ex.Message}");
-                    MessageBox.Show($"Не удалось запустить питомца: {ex.Message}",
-                        "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                _logService.LogActivity(skin.Id, $"Скин '{skin.Name}' активирован");
-
-                _settings.CurrentSkinId = skin.Id;
-                SaveSettings();
-
-                if (_settings.MinimizeToTray)
-                {
-                    this.Hide();
-                    this.ShowInTaskbar = false;
-                    UpdateStatus("Приложение свернуто в трей");
-                }
-
-                MessageBox.Show($"Скин '{skin.Name}' активирован!\n" +
-                               $"Приложение {(_settings.MinimizeToTray ? "свернуто в трей" : "осталось открытым")}\n" +
-                               $"\nФон: {Path.GetFileName(bgPath)}\n" +
-                               $"Место отдыха находится в правом нижнем углу экрана",
-                               "Успешно", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-                Debug.WriteLine($"=== АКТИВАЦИЯ ЗАВЕРШЕНА ===");
             }
+            else
+            {
+                Debug.WriteLine("Режим без фона: системные обои не затрагиваются");
+            }
+
+            try
+            {
+                Debug.WriteLine($"Создаем PetAI с настройками: ExploreWaitTime={_settings.ExploreWaitTime}, FreeRoamEnabled={_settings.FreeRoamEnabled}");
+                _currentPet = new PetAI(skin.Id, _settings);
+                _currentPet.Start();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Ошибка запуска питомца: {ex.Message}");
+                UpdateStatus($"Ошибка запуска питомца: {ex.Message}");
+                MessageBox.Show($"Не удалось запустить питомца: {ex.Message}",
+                    "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            _logService.LogActivity(skin.Id, $"Скин '{skin.Name}' активирован");
+            _settings.CurrentSkinId = skin.Id;
+            SaveSettings();
+
+            if (_settings.MinimizeToTray)
+            {
+                this.Hide();
+                this.ShowInTaskbar = false;
+                UpdateStatus("Приложение свернуто в трей");
+            }
+
+            string wallpaperMessage = !changeWallpaper
+                ? "Фон Windows оставлен без изменений"
+                : wallpaperChanged
+                    ? $"Фон: {Path.GetFileName(bgPath)}"
+                    : "Фон Windows не удалось изменить; текущие обои сохранены";
+
+            MessageBox.Show($"Скин '{skin.Name}' активирован!\n" +
+                           $"Приложение {(_settings.MinimizeToTray ? "свернуто в трей" : "осталось открытым")}\n" +
+                           $"\n{wallpaperMessage}\n" +
+                           "Место отдыха находится в правом нижнем углу экрана",
+                           "Успешно", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            Debug.WriteLine("=== АКТИВАЦИЯ ЗАВЕРШЕНА ===");
         }
 
         public void ApplyRestZoneSettings(int x, int y, int width, int height)
